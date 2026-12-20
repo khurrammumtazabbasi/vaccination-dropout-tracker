@@ -10,6 +10,10 @@ env/
 data/raw/*.sav
 data/raw/*.zip
 
+# Personal study/viva guides (keep local only, never push to GitHub)
+docs/
+VIVA_GUIDE.md
+
 # OS files
 .DS_Store
 Thumbs.db
