@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 import joblib
 import pandas as pd
-from flask import Flask, render_template, request
+from flask import Flask, redirect, render_template, request, url_for
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = PROJECT_ROOT / "src"
@@ -107,9 +107,11 @@ def index():
     return render_template("index.html", **ctx)
 
 
-@app.route("/predict", methods=["POST"])
+@app.route("/predict", methods=["GET", "POST"])
 def predict():
-    """Run local ML prediction from form inputs (no external API)."""
+    """Run local ML prediction from form inputs (redirect GET to dashboard)."""
+    if request.method == "GET":
+        return redirect(url_for("index"))
     district = request.form.get("district", OPTIONS["districts"][0])
     division = DISTRICT_TO_DIVISION.get(district, OPTIONS["divisions"][0])
     residence = request.form.get("residence", OPTIONS["residences"][0])
