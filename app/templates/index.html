@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vaccination Drop-out Tracker — Punjab EPI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body data-active-tab="{{ active_tab }}">
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">EPI PAKISTAN</span>
+        <div>
+          <h1>Vaccination Drop-out Tracker</h1>
+          <p>UNICEF MICS6 Punjab (12–23 Months) • Local Scikit-Learn Model (No External API)</p>
+        </div>
+      </div>
+      <nav class="tab-nav" aria-label="Dashboard Sections">
+        <button type="button" class="tab-btn" data-target="overview">Overview</button>
+        <button type="button" class="tab-btn" data-target="ranking">Outreach Area Ranking</button>
+        <button type="button" class="tab-btn" data-target="predictor">Child Risk Predictor</button>
+        <button type="button" class="tab-btn" data-target="performance">Model Performance</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Children Surveyed (12–23m)</span>
+          <strong class="kpi-value">{{ "{:,}".format(total_children) }}</strong>
+          <small>Started Penta-1 across {{ total_districts }} Punjab districts</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Completed Schedule</span>
+          <strong class="kpi-value text-green">{{ "{:,}".format(completed_count) }}</strong>
+          <small>Received both Penta-3 &amp; Measles-1</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Dropped Out</span>
+          <strong class="kpi-value text-red">{{ "{:,}".format(total_dropouts) }}</strong>
+          <small>Missed Penta-3 or Measles-1</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Overall Dropout Rate</span>
+          <strong class="kpi-value text-blue">{{ overall_rate }}%</strong>
+          <small>Best Model: {{ metrics.best_model }}</small>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h2>Dropout Rate by Residence</h2>
+          <p class="card-sub">Comparison between Urban and Rural outreach clusters in Punjab.</p>
+          <div class="bar-list">
+            {% for item in residence_stats %}
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span>{{ item.label }}</span>
+                <strong>{{ item.rate }}%</strong>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width: {{ [item.rate * 3, 100]|min }}%;"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Dropout Rate by Mother's Education</h2>
+          <p class="card-sub">Lower maternal education strongly correlates with missed follow-up doses.</p>
+          <div class="bar-list">
+            {% for item in education_stats %}
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span>{{ item.label }}</span>
+                <strong>{{ item.rate }}%</strong>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill bar-fill-teal" style="width: {{ [item.rate * 3, 100]|min }}%;"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: OUTREACH AREA RANKING -->
+    <section id="tab-ranking" class="tab-panel">
+      <div class="card">
+        <div class="ranking-header">
+          <div>
+            <h2>Outreach Area Priority Ranking (36 Punjab Districts)</h2>
+            <p class="card-sub">
+              Uses <strong>Wilson Score Lower Bound (95% CI)</strong> so districts with small sample sizes do not unfairly rank #1.
+            </p>
+          </div>
+          <div class="ranking-controls">
+            <input type="text" id="districtSearch" class="search-input" placeholder="Search district...">
+            <button type="button" id="toggleRankMode" class="btn-secondary" data-mode="fair">
+              Mode: Fair Wilson Ranking
+            </button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="rankingTable">
+            <thead>
+              <tr>
+                <th>Fair Rank</th>
+                <th>Raw Rank</th>
+                <th>District (Outreach Area)</th>
+                <th>Sample Size (N)</th>
+                <th>Dropouts</th>
+                <th>Raw Dropout %</th>
+                <th>Wilson Score %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rankings %}
+              <tr data-fair="{{ row.fair_rank }}" data-raw="{{ row.raw_rank }}" data-district="{{ row.district|lower }}">
+                <td><span class="rank-pill">#{{ row.fair_rank }}</span></td>
+                <td>#{{ row.raw_rank }}</td>
+                <td><strong>{{ row.district }}</strong></td>
+                <td>{{ row.total_children }}</td>
+                <td>{{ row.dropouts }}</td>
+                <td>{{ row.raw_rate_pct }}%</td>
+                <td><strong class="text-blue">{{ row.wilson_score_pct }}%</strong></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CHILD RISK PREDICTOR -->
+    <section id="tab-predictor" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <h2>Child Drop-out Risk Predictor</h2>
+          <p class="card-sub">Enter child &amp; household details to predict drop-out risk locally (zero external APIs).</p>
+
+          <form action="{{ url_for('predict') }}" method="POST" class="predict-form">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="district">District (Outreach Area)</label>
+                <select id="district" name="district" required>
+                  {% for d in options.districts %}
+                  <option value="{{ d }}" {% if form_values.get('district') == d %}selected{% endif %}>{{ d }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="residence">Residence Area</label>
+                <select id="residence" name="residence" required>
+                  {% for r in options.residences %}
+                  <option value="{{ r }}" {% if form_values.get('residence') == r %}selected{% endif %}>{{ r }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="child_age_months">Child Age (Months: 12–23)</label>
+                <input type="number" id="child_age_months" name="child_age_months" min="12" max="23"
+                       value="{{ form_values.get('child_age_months', 15) }}" required>
+              </div>
+
+              <div class="form-group">
+                <label for="child_gender">Child Gender</label>
+                <select id="child_gender" name="child_gender" required>
+                  {% for g in options.genders %}
+                  <option value="{{ g }}" {% if form_values.get('child_gender') == g %}selected{% endif %}>{{ g }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="mother_education">Mother's Education</label>
+                <select id="mother_education" name="mother_education" required>
+                  {% for e in options.educations %}
+                  <option value="{{ e }}" {% if form_values.get('mother_education') == e %}selected{% endif %}>{{ e }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="wealth_quintile">Household Wealth Quintile</label>
+                <select id="wealth_quintile" name="wealth_quintile" required>
+                  {% for w in options.wealths %}
+                  <option value="{{ w }}" {% if form_values.get('wealth_quintile') == w %}selected{% endif %}>{{ w }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="has_vaccination_card">Vaccination Card Status</label>
+                <select id="has_vaccination_card" name="has_vaccination_card" required>
+                  {% for c in options.cards %}
+                  <option value="{{ c }}" {% if form_values.get('has_vaccination_card') == c %}selected{% endif %}>{{ c }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="bcg_received">BCG Dose at Birth</label>
+                <select id="bcg_received" name="bcg_received" required>
+                  <option value="1" {% if form_values.get('bcg_received', '1') == '1' %}selected{% endif %}>Yes (Received)</option>
+                  <option value="0" {% if form_values.get('bcg_received') == '0' %}selected{% endif %}>No (Missed)</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary">Predict Drop-out Risk</button>
+          </form>
+        </div>
+
+        <div class="card result-card">
+          <h2>Prediction Result</h2>
+          {% if prediction %}
+            <div class="risk-box {{ prediction.badge_class }}">
+              <span class="risk-tag">{{ prediction.risk_level }}</span>
+              <div class="risk-score">{{ prediction.probability_pct }}%</div>
+              <p>Estimated Probability of Missing Later Dose (Penta-3 / Measles-1)</p>
+            </div>
+            <div class="advice-box">
+              <h3>Recommended Outreach Action</h3>
+              <p>{{ prediction.advice }}</p>
+              <small>Area: <strong>{{ prediction.district }}</strong> ({{ prediction.division }})</small>
+            </div>
+          {% else %}
+            <div class="empty-result">
+              <p>Fill out the child profile on the left and click <strong>Predict Drop-out Risk</strong> to run the locally trained {{ metrics.best_model }} model.</p>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MODEL PERFORMANCE -->
+    <section id="tab-performance" class="tab-panel">
+      <div class="card">
+        <h2>Model Comparison (Trained From Scratch on Punjab MICS6)</h2>
+        <p class="card-sub">
+          Split: <strong>{{ metrics.train_rows }}</strong> Train / <strong>{{ metrics.val_rows }}</strong> Validation / <strong>{{ metrics.test_rows }}</strong> Test rows.
+          Selected Winner: <strong>{{ metrics.best_model }}</strong> (prioritizing ROC-AUC &amp; Recall).
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Model (Scikit-Learn)</th>
+                <th>Validation Accuracy</th>
+                <th>Precision</th>
+                <th>Recall (Dropout)</th>
+                <th>F1-Score</th>
+                <th>ROC-AUC</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for name, m in metrics.validation_comparison.items() %}
+              <tr {% if name == metrics.best_model %}class="winner-row"{% endif %}>
+                <td><strong>{{ name }}</strong> {% if name == metrics.best_model %}<span class="winner-badge">Selected</span>{% endif %}</td>
+                <td>{{ (m.accuracy * 100)|round(1) }}%</td>
+                <td>{{ (m.precision * 100)|round(1) }}%</td>
+                <td><strong>{{ (m.recall * 100)|round(1) }}%</strong></td>
+                <td>{{ (m.f1_score * 100)|round(1) }}%</td>
+                <td><strong>{{ m.roc_auc }}</strong></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="two-col" style="margin-top: 20px;">
+        <div class="card">
+          <h3>Unbiased Test Set Score ({{ metrics.best_model }})</h3>
+          <ul class="metric-list">
+            <li><span>Test ROC-AUC:</span> <strong>{{ metrics.test_metrics.roc_auc }}</strong></li>
+            <li><span>Test Recall (At-risk caught):</span> <strong>{{ (metrics.test_metrics.recall * 100)|round(1) }}%</strong></li>
+            <li><span>Test Accuracy:</span> <strong>{{ (metrics.test_metrics.accuracy * 100)|round(1) }}%</strong></li>
+            <li><span>Test F1-Score:</span> <strong>{{ (metrics.test_metrics.f1_score * 100)|round(1) }}%</strong></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Test Set Confusion Matrix</h3>
+          <div class="cm-grid">
+            <div class="cm-cell cm-tn"><span>True Completed</span><strong>{{ metrics.confusion_matrix[0][0] }}</strong></div>
+            <div class="cm-cell cm-fp"><span>False Alarm</span><strong>{{ metrics.confusion_matrix[0][1] }}</strong></div>
+            <div class="cm-cell cm-fn"><span>Missed Dropout</span><strong>{{ metrics.confusion_matrix[1][0] }}</strong></div>
+            <div class="cm-cell cm-tp"><span>Caught Dropout</span><strong>{{ metrics.confusion_matrix[1][1] }}</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

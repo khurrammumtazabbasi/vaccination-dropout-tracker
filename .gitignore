@@ -1,0 +1,15 @@
+# Python & Anaconda
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+
+# Large raw SPSS files (processed CSV and trained model are kept for app & Vercel)
+data/raw/*.sav
+data/raw/*.zip
+
+# OS files
+.DS_Store
+Thumbs.db
